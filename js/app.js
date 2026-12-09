@@ -92,8 +92,13 @@
   }
 
   function getSelectedYears() {
-    // The UI allows exactly one year. Keep the Set shape for the existing parser/statistics pipeline.
-    return [Array.from(state.selectedYears)[0] || MAIN_YEAR];
+    // Read the checked radio directly at analysis time. The DOM is the source of truth,
+    // so a stale in-memory value can never silently fall back to 2026.
+    const checked = document.querySelector('#yearOptions input[name="analysisYear"]:checked');
+    const selected = Number(checked?.dataset.year || checked?.value);
+    const year = AVAILABLE_YEARS.includes(selected) ? selected : MAIN_YEAR;
+    state.selectedYears = new Set([year]);
+    return [year];
   }
 
   function formatYearPeriod(years) {
@@ -192,6 +197,16 @@
       }
     }
     return null;
+  }
+
+  function getMessageYear(message, parsedDate) {
+    // Prefer the year written in Telegram's exported date. Parsing a timestamp with
+    // a timezone suffix can move a message across the New Year in the local timezone.
+    if (typeof message.date === 'string') {
+      const match = message.date.trim().match(/^(\d{4})[-/]/);
+      if (match) return Number(match[1]);
+    }
+    return parsedDate ? parsedDate.getFullYear() : null;
   }
 
   function isForwarded(message) {
@@ -293,7 +308,8 @@
           if (message.type && message.type !== 'message') return;
           if (isForwarded(message)) return;
           const date = getMessageDate(message);
-          if (!date || !aggregate.selectedYears.has(date.getFullYear())) return;
+          const messageYear = getMessageYear(message, date);
+          if (!date || !aggregate.selectedYears.has(messageYear)) return;
 
           const text = textFromTelegram(message.text);
           const dedupKey = makeDedupKey(chatKey, message, date, text);
@@ -681,7 +697,8 @@
     updateProgress(2, 'Подготовка', 'Разбираем твой архив', 'Проверяем ZIP-файлы и ищем историю сообщений.');
 
     const selectedYears = getSelectedYears();
-    const aggregate = createAggregate(selectedYears);
+    const selectedYear = selectedYears[0];
+    const aggregate = createAggregate([selectedYear]);
     const files = state.files.slice();
     try {
       for (let index = 0; index < files.length; index += 1) {
@@ -699,7 +716,7 @@
           if (state.cancelled) throw error;
           aggregate.failedFiles.push({ name: file.name, error: error.message });
         }
-        updateProgress(6 + ((index + 1) / files.length) * 64, 'Фильтруем историю', `Оставляем ${formatYearPeriod(getSelectedYears())}`, `Обработан архив: ${file.name}`);
+        updateProgress(6 + ((index + 1) / files.length) * 64, 'Фильтруем историю', `Оставляем только ${selectedYear} год`, `Обработан архив: ${file.name}`);
       }
 
       if (!aggregate.parsedFiles.length) {
@@ -707,17 +724,17 @@
         throw new Error(firstError);
       }
       if (!aggregate.messages.length) {
-        throw new Error(`В загруженных архивах не найдено сообщений за ${formatYearPeriod(getSelectedYears())} в личных диалогах. Проверь, что экспорт содержит личные чаты и выбранные годы.`);
+        throw new Error(`В загруженных архивах не найдено сообщений за ${selectedYear} год в личных диалогах. Проверь, что экспорт содержит переписки за выбранный год.`);
       }
 
-      updateProgress(78, 'Подсчёт статистики', 'Считаем выбранные годы', 'Сообщения, слова, медиа, собеседники и рекорды.');
+      updateProgress(78, 'Подсчёт статистики', `Считаем статистику за ${selectedYear} год`, 'Сообщения, слова, медиа, собеседники и рекорды.');
       await new Promise((resolve) => setTimeout(resolve, 80));
       const stats = buildStatistics(aggregate);
       updateProgress(96, 'Готово', 'Собираем результаты', 'Почти всё. Подготавливаем первую статистику.');
       await new Promise((resolve) => setTimeout(resolve, 180));
       state.result = stats;
       renderResults(stats);
-      updateProgress(100, 'Завершено', 'Анализ завершён', `Статистика за ${formatYearPeriod(getSelectedYears())} готова.`);
+      updateProgress(100, 'Завершено', 'Анализ завершён', `Статистика только за ${selectedYear} год готова.`);
       state.analysisRunning = false;
       showView('results');
       if (aggregate.failedFiles.length) {
