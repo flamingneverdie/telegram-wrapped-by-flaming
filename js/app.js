@@ -4,24 +4,26 @@
   const YEAR = 2026;
   const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
   const MONTHS_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-  const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
+  const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
   const $ = (id) => document.getElementById(id);
 
   const state = {
     files: [],
     cancelled: false,
     analysisRunning: false,
-    result: null
+    result: null,
+    currentSlide: 0
   };
 
   const els = {
     uploadView: $('uploadView'), processingView: $('processingView'), resultsView: $('resultsView'),
+    mainTopbar: $('mainTopbar'), mainFooter: $('mainFooter'),
     dropzone: $('dropzone'), fileInput: $('fileInput'), chooseFiles: $('chooseFiles'),
     filesSection: $('filesSection'), fileList: $('fileList'), fileCount: $('fileCount'),
     clearFiles: $('clearFiles'), analyzeButton: $('analyzeButton'), uploadError: $('uploadError'),
     processingTitle: $('processingTitle'), processingDescription: $('processingDescription'),
     progressFill: $('progressFill'), progressLabel: $('progressLabel'), progressPercent: $('progressPercent'),
-    cancelButton: $('cancelButton'), processingError: $('processingError'), backButton: $('backButton')
+    cancelButton: $('cancelButton'), processingError: $('processingError')
   };
 
   function formatBytes(bytes) {
@@ -106,6 +108,10 @@
     els.uploadView.hidden = name !== 'upload';
     els.processingView.hidden = name !== 'processing';
     els.resultsView.hidden = name !== 'results';
+    els.mainTopbar.hidden = name === 'results';
+    els.mainFooter.hidden = name === 'results';
+    document.body.classList.toggle('deck-mode', name === 'results');
+    document.querySelector('.app-shell').classList.toggle('deck-active', name === 'results');
   }
 
   function updateProgress(percent, label, title, description) {
@@ -309,28 +315,34 @@
     return false;
   }
 
+  const STOP_WORDS = new Set((`
+    а без более бы был была были было быть в во вам вас вами ваш ваша ваше ваши ведь весь вся всё все всего всем всеми всех всю вы где да даже для до его его же её ее ей ему меня меня если есть ещё же за здесь и из или им ими их к как ко когда кто ли либо мне мною мной мой моя мои моему моим моими моё мое моих мы на над нам нами наш наша наше наши не него негою нее неё ней нельзя нем нём нему нет ни них ним ними но о об обо он она они оно от по под при про раз с со сам сама сами само себе себя сейчас свой своя свои своё свое своих свою своего своему своим своими своём своем сквозь так такая такие также такой такому таким такими такого такую таком там те тебе тебя тем теми то тобой тобою тобою того тогда тоже той только том ты у уже хоть чего чем что чтобы чья чье чьи чью эта эти это этот этого этой этим этом этому этими этих эту тот та те тех тем тому том ту той того того кого какой какая какое какие какого какому каким какими каких какую каком кому кем ком которой которая которое которые которого которой которому которым которых которыми которую я
+    ага будто зато ибо итак кабы коли мол неужели однако поскольку притом причём причем пусть пускай словно столько якобы
+    am an and are as at be been but by can did do does for from had has have he her hers him his i if in into is it its me my no not of on or our ours she so than that the their theirs them then there these they this those to too up us was we were what when where which who why will with you your yours
+    el la las los un una y de del en es por para con que como pero si su sus yo tu tú te me mi mis nos nosotros vosotros ellos ellas lo le les se ya no
+  `).split(/\s+/).filter(Boolean));
+
+  function isMeaningfulWord(token) {
+    return /\p{L}/u.test(token) && token.length > 1 && !STOP_WORDS.has(token);
+  }
+
+  function extractMeaningfulWords(text) {
+    const tokens = String(text || '').toLocaleLowerCase('ru-RU').match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [];
+    return tokens.filter(isMeaningfulWord);
+  }
+
   function buildStatistics(aggregate) {
     const messages = aggregate.messages;
     const stats = {
-      total: messages.length,
-      sent: 0,
-      received: 0,
-      chars: 0,
-      activeDays: new Set(),
-      monthly: Array(12).fill(0),
-      hours: Array(24).fill(0),
-      weekdays: Array(7).fill(0),
-      days: new Map(),
-      words: new Map(),
+      total: messages.length, sent: 0, received: 0, chars: 0,
+      activeDays: new Set(), monthly: Array(12).fill(0), hours: Array(24).fill(0), weekdays: Array(7).fill(0),
+      days: new Map(), words: new Map(), phrases: new Map(), meaningfulWordCount: 0,
       media: { photos: 0, videos: 0, voice: 0, stickers: 0, gifs: 0, videoMessages: 0 },
       longest: null,
       chats: Array.from(aggregate.chats.values()).filter((chat) => chat.messageCount > 0).sort((a, b) => b.messageCount - a.messageCount),
-      duplicates: aggregate.duplicates,
-      parsedFiles: aggregate.parsedFiles,
-      failedFiles: aggregate.failedFiles
+      duplicates: aggregate.duplicates, parsedFiles: aggregate.parsedFiles, failedFiles: aggregate.failedFiles
     };
 
-    const wordRegex = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
     messages.forEach((message) => {
       const d = message.date;
       const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -344,8 +356,18 @@
       stats.chars += countCharacters(message.text);
       if (message.media && Object.hasOwn(stats.media, message.media)) stats.media[message.media] += 1;
 
-      const words = message.text.toLocaleLowerCase('ru-RU').match(wordRegex) || [];
+      const words = extractMeaningfulWords(message.text);
+      stats.meaningfulWordCount += words.length;
       words.forEach((word) => stats.words.set(word, (stats.words.get(word) || 0) + 1));
+      const rawTokens = String(message.text || '').toLocaleLowerCase('ru-RU').match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [];
+      for (let i = 0; i < rawTokens.length; i += 1) {
+        if (!isMeaningfulWord(rawTokens[i])) continue;
+        for (let j = i + 1; j <= Math.min(i + 2, rawTokens.length - 1); j += 1) {
+          if (!isMeaningfulWord(rawTokens[j]) || rawTokens[i] === rawTokens[j]) continue;
+          const phrase = rawTokens.slice(i, j + 1).join(' ');
+          stats.phrases.set(phrase, (stats.phrases.get(phrase) || 0) + 1);
+        }
+      }
 
       const messageLength = countCharacters(message.text);
       if (message.text.trim() && (!stats.longest || messageLength > stats.longest.length)) {
@@ -355,6 +377,7 @@
 
     stats.activeDays = stats.activeDays.size;
     stats.topWords = Array.from(stats.words.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru')).slice(0, 19);
+    stats.topPhrases = Array.from(stats.phrases.entries()).filter(([, count]) => count > 1).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru')).slice(0, 5);
     stats.topChats = stats.chats.slice(0, 3);
     stats.busiestDay = Array.from(stats.days.entries()).sort((a, b) => b[1] - a[1])[0] || null;
     stats.bestMonth = stats.monthly.reduce((best, value, index) => value > stats.monthly[best] ? index : best, 0);
@@ -364,7 +387,28 @@
     stats.totalMedia = Object.values(stats.media).reduce((sum, value) => sum + value, 0);
     stats.daysWithCount = stats.days.size;
     stats.longestStreak = findLongestStreak(stats.days);
+    stats.longestGap = findLongestGap(stats.days);
+    stats.uniqueWords = stats.words.size;
+    stats.bestPeriod = [
+      ['Ночь', stats.hours.slice(0, 6).reduce((a, b) => a + b, 0)],
+      ['Утро', stats.hours.slice(6, 12).reduce((a, b) => a + b, 0)],
+      ['День', stats.hours.slice(12, 18).reduce((a, b) => a + b, 0)],
+      ['Вечер', stats.hours.slice(18, 24).reduce((a, b) => a + b, 0)]
+    ].sort((a, b) => b[1] - a[1])[0];
+    stats.topChatShare = stats.total && stats.topChats[0] ? Math.round(stats.topChats[0].messageCount / stats.total * 100) : 0;
     return stats;
+  }
+
+  function findLongestGap(days) {
+    const sorted = Array.from(days.keys()).sort();
+    let best = 0;
+    for (let i = 1; i < sorted.length; i += 1) {
+      const previous = new Date(`${sorted[i - 1]}T12:00:00`);
+      const current = new Date(`${sorted[i]}T12:00:00`);
+      const difference = Math.round((current - previous) / 86400000) - 1;
+      best = Math.max(best, difference);
+    }
+    return best;
   }
 
   function findLongestStreak(days) {
@@ -404,63 +448,120 @@
     return `<article class="stat-card"><strong class="stat-value">${escapeHtml(value)}</strong><span class="stat-label">${escapeHtml(label)}</span></article>`;
   }
 
-  function renderResults(stats) {
-    $('resultSummary').textContent = `В истории найдено ${formatNumber(stats.total)} сообщений за 2026 год в ${formatNumber(stats.chats.length)} личных диалогах.`;
-    $('statsGrid').innerHTML = [
-      statCard(formatNumber(stats.total), 'сообщений за 2026 год'),
-      statCard(formatNumber(stats.sent), 'отправлено тобой'),
-      statCard(formatNumber(stats.received), 'получено от собеседников'),
-      statCard(formatNumber(stats.activeDays), 'дней с активностью'),
-      statCard(formatNumber(stats.chats.length), 'личных диалогов'),
-      statCard(formatNumber(stats.chars), 'символов в сообщениях'),
-      statCard(formatNumber(stats.totalMedia), 'медиа-вложений выбранных типов'),
-      statCard(formatNumber(stats.duplicates), 'дубликатов исключено')
-    ].join('');
-
-    const maxMonth = Math.max(1, ...stats.monthly);
-    const bestMonthValue = Math.max(...stats.monthly);
-    $('monthChart').innerHTML = stats.monthly.map((value, index) => {
-      const height = value ? Math.max(4, (value / maxMonth) * 100) : 2;
-      const isMax = value > 0 && value === bestMonthValue;
-      return `<div class="month-column ${isMax ? 'is-max' : ''}" title="${MONTHS_FULL[index]}: ${formatNumber(value)} сообщений"><span class="month-count">${value ? formatNumber(value) : '·'}</span><div class="month-bar-wrap"><div class="month-bar" style="height:${height}%"></div></div><span class="month-label">${MONTHS[index]}</span></div>`;
-    }).join('');
-
-    $('topChats').innerHTML = stats.topChats.length ? stats.topChats.map((chat, index) =>
-      `<li><span class="rank">${index + 1}</span><span class="top-name">${escapeHtml(chat.name)}</span><span class="top-count">${formatNumber(chat.messageCount)}</span></li>`
-    ).join('') : '<li class="empty-row">Нет данных</li>';
-
-    const totalBalance = stats.sent + stats.received;
-    const sentPercent = totalBalance ? (stats.sent / totalBalance) * 100 : 0;
-    $('balanceCard').innerHTML = `
-      <div class="balance-row"><span>Отправлено</span><strong>${formatNumber(stats.sent)}</strong></div>
-      <div class="balance-row"><span>Получено</span><strong>${formatNumber(stats.received)}</strong></div>
-      <div class="balance-track"><div class="balance-sent" style="width:${sentPercent}%"></div><div class="balance-received" style="width:${100 - sentPercent}%"></div></div>
-      <div class="balance-legend"><span><i class="legend-dot" style="background:var(--lime)"></i>Ты</span><span><i class="legend-dot" style="background:#777f70"></i>Собеседники</span></div>`;
-
-    $('wordList').innerHTML = stats.topWords.length ? stats.topWords.map(([word, count]) =>
-      `<li><span class="word">${escapeHtml(word)}</span><span class="word-count">${formatNumber(count)}</span></li>`
-    ).join('') : '<li>Текстовых слов не найдено</li>';
-
-    const mediaLabels = [
-      ['Фотографии', stats.media.photos], ['Видео', stats.media.videos], ['Голосовые', stats.media.voice],
-      ['Стикеры', stats.media.stickers], ['GIF', stats.media.gifs], ['Видеосообщения', stats.media.videoMessages]
-    ];
-    $('mediaList').innerHTML = mediaLabels.map(([label, count]) => `<div class="media-row"><span>${label}</span><strong>${formatNumber(count)}</strong></div>`).join('');
-
-    const busiest = stats.busiestDay ? `${formatDate(new Date(`${stats.busiestDay[0]}T12:00:00`))}` : '—';
-    const bestHourText = `${String(stats.bestHour).padStart(2, '0')}:00–${String((stats.bestHour + 1) % 24).padStart(2, '0')}:00`;
-    const monthText = stats.monthly[stats.bestMonth] > 0 ? MONTHS_FULL[stats.bestMonth] : 'пока нет данных';
-    const longestText = stats.longest ? `${formatNumber(stats.longest.length)} символов` : '—';
-    const facts = [
-      ['Самый загруженный день', busiest, stats.busiestDay ? `${formatNumber(stats.busiestDay[1])} сообщений` : 'Нет сообщений'],
-      ['Пиковый час', bestHourText, `${formatNumber(stats.hours[stats.bestHour])} сообщений`],
-      ['Самый активный месяц', monthText, `${formatNumber(stats.monthly[stats.bestMonth])} сообщений`],
-      ['Самое длинное сообщение', longestText, stats.longest ? `${formatDate(stats.longest.date)} · ${stats.longest.chatName}` : 'Нет текстовых сообщений'],
-      ['Серия активности', `${stats.longestStreak} ${plural(stats.longestStreak, 'день', 'дня', 'дней')}`, 'Подряд с сообщениями'],
-      ['Самый активный день недели', WEEKDAYS[stats.bestWeekday], `${formatNumber(stats.weekdays[stats.bestWeekday])} сообщений`]
-    ];
-    $('highlights').innerHTML = facts.map(([label, value, note]) => `<article class="highlight-card"><span class="highlight-label">${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><p>${escapeHtml(note)}</p></article>`).join('');
+  function slideShell(number, tone, content, extraClass = '') {
+    return `<section class="slide ${extraClass}" data-tone="${tone}" aria-label="Слайд ${number} из 13"><div class="slide-content">${content}</div><span class="slide-number">${String(number).padStart(2, '0')} / 13</span></section>`;
   }
+
+  function makeFacts(stats) {
+    const facts = [];
+    if (stats.bestPeriod && stats.bestPeriod[1] > 0) facts.push(['ТВОЁ ВРЕМЯ', stats.bestPeriod[0], `${formatNumber(stats.bestPeriod[1])} сообщений · самый активный период суток`]);
+    if (stats.topChats[0] && stats.total > 0) facts.push(['ГЛАВНЫЙ ДИАЛОГ', stats.topChats[0].name, `${stats.topChatShare}% всех сообщений пришлись на эту переписку`]);
+    if (stats.longestStreak > 1) facts.push(['СЕРИЯ БЕЗ ПАУЗ', `${stats.longestStreak} дней`, 'Столько дней подряд была активность']);
+    if (stats.uniqueWords > 0) facts.push(['СЛОВАРНЫЙ ЗАПАС', formatNumber(stats.uniqueWords), 'Разных содержательных слов найдено в сообщениях']);
+    if (stats.topPhrases[0] && stats.topPhrases[0][1] > 1) facts.push(['ПОВТОРЯЮЩЕЕСЯ ВЫРАЖЕНИЕ', stats.topPhrases[0][0], `Это выражение встретилось ${formatNumber(stats.topPhrases[0][1])} раз`]);
+    if (stats.longestGap >= 3) facts.push(['САМАЯ ДЛИННАЯ ПАУЗА', `${stats.longestGap} дней`, 'Между двумя днями с активностью']);
+    const weekend = stats.weekdays[0] + stats.weekdays[6];
+    const weekday = stats.weekdays.slice(1, 6).reduce((a, b) => a + b, 0);
+    if (weekend + weekday > 0) facts.push(['ВЫХОДНЫЕ', `${Math.round(weekend / (weekend + weekday) * 100)}%`, 'Сообщений отправлено в субботу и воскресенье']);
+    const bestMonthValue = Math.max(...stats.monthly);
+    const nonZeroMonths = stats.monthly.filter((v) => v > 0).length;
+    if (nonZeroMonths > 1 && bestMonthValue > 0) facts.push(['ПИК ГОДА', MONTHS_FULL[stats.bestMonth], `${formatNumber(bestMonthValue)} сообщений за месяц`]);
+    return facts.slice(0, 4);
+  }
+
+  function renderResults(stats) {
+    const maxMonth = Math.max(1, ...stats.monthly);
+    const monthBars = stats.monthly.map((value, index) => {
+      const height = value ? Math.max(3, value / maxMonth * 100) : 1;
+      return `<div class="month-bar-item ${value > 0 && value === maxMonth ? 'is-best' : ''}"><span class="month-bar-value">${value ? formatNumber(value) : '·'}</span><div class="month-bar-bg"><div class="month-bar-fill" style="--height:${height}%"></div></div><span class="month-bar-label">${MONTHS[index]}</span></div>`;
+    }).join('');
+    const hourMax = Math.max(1, ...stats.hours);
+    const hourBars = stats.hours.map((value) => `<span class="hour-bar" style="--height:${Math.max(3, value / hourMax * 100)}%" title="${formatNumber(value)} сообщений"></span>`).join('');
+    const weekdayLabels = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    const weekdayMax = Math.max(1, ...stats.weekdays);
+    const weekdayBars = stats.weekdays.map((value, index) => `<div class="weekday-row"><span>${weekdayLabels[index]}</span><div class="weekday-track"><span class="weekday-fill" style="--width:${value / weekdayMax * 100}%"></span></div><strong>${formatNumber(value)}</strong></div>`).join('');
+    const metricsMarkup = [[formatNumber(stats.sent), 'отправлено тобой'], [formatNumber(stats.received), 'получено от собеседников'], [formatNumber(stats.activeDays), 'дней с активностью']].map(([value, label]) => `<div class="metric-tile"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`).join('');
+    const top = [0, 1, 2].map((index) => stats.topChats[index] || { name: '—', messageCount: 0 });
+    const podium = [1, 0, 2].map((rank) => {
+      const chat = top[rank];
+      const place = rank === 0 ? 'first' : rank === 1 ? 'second' : 'third';
+      return `<article class="podium-person ${place}"><span class="podium-rank">${rank + 1}</span><strong class="podium-name">${escapeHtml(chat.name)}</strong><span class="podium-count">${formatNumber(chat.messageCount)} сообщений</span></article>`;
+    }).join('');
+    const totalBalance = stats.sent + stats.received;
+    const sentPercent = totalBalance ? stats.sent / totalBalance * 100 : 50;
+    const mediaLabels = [['Фотографии', stats.media.photos], ['Видео', stats.media.videos], ['Голосовые', stats.media.voice], ['Стикеры', stats.media.stickers], ['GIF', stats.media.gifs], ['Видеосообщения', stats.media.videoMessages]];
+    const mediaMarkup = mediaLabels.map(([label, count]) => `<div class="media-tile"><strong>${formatNumber(count)}</strong><span>${label}</span></div>`).join('');
+    const wordsMarkup = stats.topWords.map(([word, count], index) => `<span class="word-chip" style="--size:${Math.max(12, 26 - index * .65)}px;--delay:${Math.min(index * 28, 480)}ms"><strong>${escapeHtml(word)}</strong><small>${formatNumber(count)}</small></span>`).join('');
+    const phrase = stats.topPhrases[0];
+    const phraseMarkup = phrase ? `<div class="phrase-ribbon"><span>ЧАСТО ВСТРЕЧАЛОСЬ</span> ${escapeHtml(phrase[0])} <small>× ${formatNumber(phrase[1])}</small></div>` : '';
+    const wordOfYear = stats.wordOfYear;
+    const wordContext = wordOfYear ? `Встретилось ${formatNumber(wordOfYear[1])} раз среди содержательных слов твоих переписок.` : 'В сообщениях пока не нашлось достаточно текста для подсчёта.';
+    const busiest = stats.busiestDay ? formatDate(new Date(`${stats.busiestDay[0]}T12:00:00`)) : 'Нет данных';
+    const busiestCount = stats.busiestDay ? stats.busiestDay[1] : 0;
+    const longestDate = stats.longest ? formatDate(stats.longest.date) : '—';
+    const longestChat = stats.longest?.chatName || 'Личный диалог';
+    const factCards = makeFacts(stats).map(([label, value, note]) => `<article class="fact-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><p>${escapeHtml(note)}</p></article>`).join('');
+    const factMarkup = factCards || '<article class="fact-card"><span>ПОКА НЕДОСТАТОЧНО ДАННЫХ</span><strong>Год ещё впереди</strong><p>Новые сообщения добавят интересных наблюдений.</p></article>';
+
+    const slides = [
+      slideShell(1, 'lime', `<p class="slide-kicker">YOUR YEAR, IN MESSAGES</p><h1 class="slide-title">ТВОЙ TELEGRAM<br>ГОД.</h1><span class="cover-year">2026</span><div class="cover-stamp">${formatNumber(stats.total)} СООБЩЕНИЙ · ${formatNumber(stats.chats.length)} ДИАЛОГОВ</div><div class="slide-brand">by flaming</div>`),
+      slideShell(2, 'violet', `<p class="slide-kicker">01 / THE BIG PICTURE</p><h2 class="slide-title">Год, который<br>остался <em>в сообщениях.</em></h2><div class="hero-number">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений за 2026 год</p><div class="metric-row">${metricsMarkup}</div>`),
+      slideShell(3, 'orange', `<p class="slide-kicker">02 / MONTH BY MONTH</p><h2 class="slide-title">Как проходил<br><em>твой год.</em></h2><p class="slide-subtitle">${stats.monthly[stats.bestMonth] > 0 ? `Самый активный месяц — ${MONTHS_FULL[stats.bestMonth]}.` : 'Пока нет сообщений в выбранном периоде.'} Здесь все 12 месяцев, даже пустые.</p><div class="month-bars">${monthBars}</div>`),
+      slideShell(4, 'cyan', `<p class="slide-kicker">03 / YOUR RHYTHM</p><h2 class="slide-title">У каждого года<br>есть <em>свой ритм.</em></h2><div class="rhythm-grid"><div><p class="rhythm-title">АКТИВНОСТЬ ПО ЧАСАМ</p><div class="hour-bars">${hourBars}</div><div class="hour-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div><p class="rhythm-title" style="margin-top:13px">ПИК: ${String(stats.bestHour).padStart(2,'0')}:00–${String((stats.bestHour+1)%24).padStart(2,'0')}:00</p></div><div><p class="rhythm-title">ПО ДНЯМ НЕДЕЛИ</p><div class="weekday-bars">${weekdayBars}</div><p class="rhythm-title" style="margin-top:13px">ЧАЩЕ ВСЕГО: ${WEEKDAYS[stats.bestWeekday]}</p></div></div>`),
+      slideShell(5, 'pink', `<p class="slide-kicker">04 / YOUR PEOPLE</p><h2 class="slide-title">Три диалога,<br>которые были <em>рядом.</em></h2><p class="slide-subtitle">Рейтинг по общему количеству сообщений в личных переписках.</p><div class="podium">${podium}</div>`),
+      slideShell(6, 'blue', `<p class="slide-kicker">05 / MESSAGE BALANCE</p><h2 class="slide-title">Ты писал.<br>Тебе <em>отвечали.</em></h2><div class="balance-duo"><div class="balance-side"><strong>${formatNumber(stats.sent)}</strong><span>ТЫ ОТПРАВИЛ</span></div><div class="balance-side received"><strong>${formatNumber(stats.received)}</strong><span>ТЕБЕ ОТПРАВИЛИ</span></div></div><div class="balance-comparison" style="--sent:${sentPercent}%"><span></span><span></span></div>`),
+      slideShell(7, 'lime', `<p class="slide-kicker">06 / YOUR VOCABULARY</p><h2 class="slide-title">Слова, по которым<br>узнаётся <em>твой год.</em></h2><p class="slide-subtitle">До 19 самых частых содержательных слов. Предлоги, местоимения и другие служебные слова не отвлекают от главного.</p><div class="word-cloud">${wordsMarkup || '<span class="word-chip"><strong>Мало текста</strong></span>'}</div>${phraseMarkup}`),
+      slideShell(8, 'dark', `<p class="slide-kicker">07 / THE WORD OF 2026</p><h2 class="slide-title">Если оставить<br>только <em>одно.</em></h2><div class="word-of-year">${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</div><p class="word-context">${escapeHtml(wordContext)}</p>`),
+      slideShell(9, 'violet', `<p class="slide-kicker">08 / YOUR MEDIA</p><h2 class="slide-title">Не только<br><em>текст.</em></h2><p class="slide-subtitle">Медиа, которыми ты делился в личных диалогах. Они уже входят в общее количество сообщений.</p><div class="media-grid">${mediaMarkup}</div>`),
+      slideShell(10, 'orange', `<p class="slide-kicker">09 / RECORD DAY</p><h2 class="slide-title">День, когда<br>Telegram не <em>замолкал.</em></h2><div class="record-date">${escapeHtml(busiest)}</div><div class="record-count"><strong>${formatNumber(busiestCount)}</strong><span>сообщений за день</span></div>`),
+      slideShell(11, 'cyan', `<p class="slide-kicker">10 / THE LONGEST MESSAGE</p><h2 class="slide-title">Ты однажды<br>написал <em>очень много.</em></h2><div class="long-message-number">${formatNumber(stats.longest ? stats.longest.length : 0)}</div><p class="hero-caption">символов в самом длинном сообщении</p><div class="long-message-meta"><span>${escapeHtml(longestDate)}</span><span>${escapeHtml(longestChat)}</span><span>Текст не раскрывается</span></div>`),
+      slideShell(12, 'pink', `<p class="slide-kicker">11 / UNEXPECTED DETAILS</p><h2 class="slide-title">Мелочи, которые<br>оказались <em>интересными.</em></h2><div class="fact-grid">${factMarkup}</div>`),
+      slideShell(13, 'dark', `<p class="slide-kicker">YOUR TELEGRAM YEAR</p><h2 class="slide-title">Это был<br>твой <em>2026.</em></h2><div class="final-summary"><div><div class="final-stat">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений осталось в этом году</p></div><div class="final-side"><div class="final-line"><span>СЛОВО ГОДА</span><strong>${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</strong></div><div class="final-line"><span>ГЛАВНЫЙ ДИАЛОГ</span><strong>${escapeHtml(stats.topChats[0]?.name || '—')}</strong></div><div class="final-line"><span>АКТИВНЫХ ДНЕЙ</span><strong>${formatNumber(stats.activeDays)}</strong></div></div></div><div class="slide-brand">by flaming</div>`)
+    ];
+    $('slidesTrack').innerHTML = slides.join('');
+    $('slideDots').innerHTML = slides.map((_, index) => `<button class="slide-dot ${index === 0 ? 'active' : ''}" type="button" data-slide="${index}" aria-label="Перейти к слайду ${index + 1}"></button>`).join('');
+    state.currentSlide = 0;
+    activateSlide(0);
+  }
+
+  function activateSlide(index) {
+    const count = $('slidesTrack').children.length;
+    state.currentSlide = Math.max(0, Math.min(index, count - 1));
+    $('slidesTrack').style.transform = `translateX(-${state.currentSlide * 100}%)`;
+    $('slideCounter').textContent = `${String(state.currentSlide + 1).padStart(2,'0')} / ${String(count).padStart(2,'0')}`;
+    $('deckProgress').style.width = `${(state.currentSlide + 1) / count * 100}%`;
+    $('prevSlide').disabled = state.currentSlide === 0;
+    $('nextSlide').disabled = state.currentSlide === count - 1;
+    Array.from($('slideDots').children).forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === state.currentSlide));
+    Array.from($('slidesTrack').children).forEach((slide, slideIndex) => slide.classList.toggle('is-active', slideIndex === state.currentSlide));
+  }
+
+  async function saveCurrentSlide() {
+    const button = $('saveSlideButton');
+    const slide = $('slidesTrack').children[state.currentSlide];
+    if (!slide) return;
+    if (!window.html2canvas) {
+      alert('Не удалось загрузить модуль сохранения изображения. Проверь интернет и обнови страницу.');
+      return;
+    }
+    button.disabled = true;
+    const label = button.innerHTML;
+    button.innerHTML = '<span>…</span><span>Сохраняем</span>';
+    try {
+      const canvas = await window.html2canvas(slide, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const link = document.createElement('a');
+      link.download = `telegram-wrapped-2026-${String(state.currentSlide + 1).padStart(2,'0')}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (error) {
+      console.error(error);
+      alert('Не получилось сохранить этот экран. Попробуй ещё раз.');
+    } finally {
+      button.disabled = false;
+      button.innerHTML = label;
+    }
+  }
+
 
   function createAggregate() {
     return {
@@ -525,8 +626,7 @@
       state.analysisRunning = false;
       showView('results');
       if (aggregate.failedFiles.length) {
-        const failed = aggregate.failedFiles.map((item) => item.name).join(', ');
-        $('resultSummary').textContent += ` Не удалось прочитать: ${failed}.`;
+        console.warn('Не удалось прочитать часть ZIP-файлов:', aggregate.failedFiles);
       }
     } catch (error) {
       state.analysisRunning = false;
@@ -564,11 +664,43 @@
   });
   els.analyzeButton.addEventListener('click', runAnalysis);
   els.cancelButton.addEventListener('click', () => { state.cancelled = true; });
-  els.backButton.addEventListener('click', () => {
+
+  $('restartButton').addEventListener('click', () => {
     state.result = null;
+    state.files = [];
+    els.fileInput.value = '';
+    renderFiles();
+    setError('');
     showView('upload');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+  $('prevSlide').addEventListener('click', () => activateSlide(state.currentSlide - 1));
+  $('nextSlide').addEventListener('click', () => activateSlide(state.currentSlide + 1));
+  $('slideDots').addEventListener('click', (event) => {
+    const dot = event.target.closest('[data-slide]');
+    if (dot) activateSlide(Number(dot.dataset.slide));
+  });
+  $('saveSlideButton').addEventListener('click', saveCurrentSlide);
+  document.addEventListener('keydown', (event) => {
+    if ($('resultsView').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+    if (event.key === 'ArrowRight' || event.key === 'PageDown') activateSlide(state.currentSlide + 1);
+    if (event.key === 'ArrowLeft' || event.key === 'PageUp') activateSlide(state.currentSlide - 1);
+    if (event.key === 'Home') activateSlide(0);
+    if (event.key === 'End') activateSlide($('slidesTrack').children.length - 1);
+  });
+  let touchStartX = 0;
+  let touchStartY = 0;
+  $('slidesViewport').addEventListener('touchstart', (event) => {
+    const touch = event.changedTouches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+  }, { passive: true });
+  $('slidesViewport').addEventListener('touchend', (event) => {
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - touchStartX;
+    const dy = touch.clientY - touchStartY;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) activateSlide(state.currentSlide + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 
   ['dragenter', 'dragover'].forEach((eventName) => els.dropzone.addEventListener(eventName, (event) => {
     event.preventDefault();
