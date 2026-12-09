@@ -322,8 +322,13 @@
     el la las los un una y de del en es por para con que como pero si su sus yo tu tú te me mi mis nos nosotros vosotros ellos ellas lo le les se ya no
   `).split(/\s+/).filter(Boolean));
 
+  function letterCount(token) {
+    return Array.from(String(token).matchAll(/\p{L}/gu)).length;
+  }
+
+  // Count meaningful words from 3 letters, but the visible Top 19 starts at 4 letters.
   function isMeaningfulWord(token) {
-    return /\p{L}/u.test(token) && token.length > 1 && !STOP_WORDS.has(token);
+    return letterCount(token) >= 3 && !STOP_WORDS.has(token);
   }
 
   function extractMeaningfulWords(text) {
@@ -376,14 +381,17 @@
     });
 
     stats.activeDays = stats.activeDays.size;
-    stats.topWords = Array.from(stats.words.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru')).slice(0, 19);
+    const sortedWords = Array.from(stats.words.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
+    const eligibleTopWords = sortedWords.filter(([word]) => letterCount(word) >= 4);
+    stats.wordOfYear = eligibleTopWords[0] || null;
+    // The dedicated Word of the Year slide gets rank #1; Top 19 shows the next 19 words.
+    stats.topWords = eligibleTopWords.slice(stats.wordOfYear ? 1 : 0, (stats.wordOfYear ? 1 : 0) + 19);
     stats.topPhrases = Array.from(stats.phrases.entries()).filter(([, count]) => count > 1).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru')).slice(0, 5);
     stats.topChats = stats.chats.slice(0, 3);
     stats.busiestDay = Array.from(stats.days.entries()).sort((a, b) => b[1] - a[1])[0] || null;
     stats.bestMonth = stats.monthly.reduce((best, value, index) => value > stats.monthly[best] ? index : best, 0);
     stats.bestHour = stats.hours.indexOf(Math.max(...stats.hours));
     stats.bestWeekday = stats.weekdays.indexOf(Math.max(...stats.weekdays));
-    stats.wordOfYear = stats.topWords[0] || null;
     stats.totalMedia = Object.values(stats.media).reduce((sum, value) => sum + value, 0);
     stats.daysWithCount = stats.days.size;
     stats.longestStreak = findLongestStreak(stats.days);
@@ -491,7 +499,7 @@
     const sentPercent = totalBalance ? stats.sent / totalBalance * 100 : 50;
     const mediaLabels = [['Фотографии', stats.media.photos], ['Видео', stats.media.videos], ['Голосовые', stats.media.voice], ['Стикеры', stats.media.stickers], ['GIF', stats.media.gifs], ['Видеосообщения', stats.media.videoMessages]];
     const mediaMarkup = mediaLabels.map(([label, count]) => `<div class="media-tile"><strong>${formatNumber(count)}</strong><span>${label}</span></div>`).join('');
-    const wordsMarkup = stats.topWords.map(([word, count], index) => `<span class="word-chip" style="--size:${Math.max(12, 26 - index * .65)}px;--delay:${Math.min(index * 28, 480)}ms"><strong>${escapeHtml(word)}</strong><small>${formatNumber(count)}</small></span>`).join('');
+    const wordsMarkup = stats.topWords.map(([word, count], index) => `<span class="word-chip" style="--size:${Math.max(12, 26 - index * .65)}px;--delay:${Math.min(index * 48, 900)}ms"><strong>${escapeHtml(word)}</strong><small>${formatNumber(count)}</small></span>`).join('');
     const phrase = stats.topPhrases[0];
     const phraseMarkup = phrase ? `<div class="phrase-ribbon"><span>ЧАСТО ВСТРЕЧАЛОСЬ</span> ${escapeHtml(phrase[0])} <small>× ${formatNumber(phrase[1])}</small></div>` : '';
     const wordOfYear = stats.wordOfYear;
@@ -510,7 +518,7 @@
       slideShell(4, 'cyan', `<p class="slide-kicker">03 / YOUR RHYTHM</p><h2 class="slide-title">У каждого года<br>есть <em>свой ритм.</em></h2><div class="rhythm-grid"><div><p class="rhythm-title">АКТИВНОСТЬ ПО ЧАСАМ</p><div class="hour-bars">${hourBars}</div><div class="hour-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div><p class="rhythm-title" style="margin-top:13px">ПИК: ${String(stats.bestHour).padStart(2,'0')}:00–${String((stats.bestHour+1)%24).padStart(2,'0')}:00</p></div><div><p class="rhythm-title">ПО ДНЯМ НЕДЕЛИ</p><div class="weekday-bars">${weekdayBars}</div><p class="rhythm-title" style="margin-top:13px">ЧАЩЕ ВСЕГО: ${WEEKDAYS[stats.bestWeekday]}</p></div></div>`),
       slideShell(5, 'pink', `<p class="slide-kicker">04 / YOUR PEOPLE</p><h2 class="slide-title">Три диалога,<br>которые были <em>рядом.</em></h2><p class="slide-subtitle">Рейтинг по общему количеству сообщений в личных переписках.</p><div class="podium">${podium}</div>`),
       slideShell(6, 'blue', `<p class="slide-kicker">05 / MESSAGE BALANCE</p><h2 class="slide-title">Ты писал.<br>Тебе <em>отвечали.</em></h2><div class="balance-duo"><div class="balance-side"><strong>${formatNumber(stats.sent)}</strong><span>ТЫ ОТПРАВИЛ</span></div><div class="balance-side received"><strong>${formatNumber(stats.received)}</strong><span>ТЕБЕ ОТПРАВИЛИ</span></div></div><div class="balance-comparison" style="--sent:${sentPercent}%"><span></span><span></span></div>`),
-      slideShell(7, 'lime', `<p class="slide-kicker">06 / YOUR VOCABULARY</p><h2 class="slide-title">Слова, по которым<br>узнаётся <em>твой год.</em></h2><p class="slide-subtitle">До 19 самых частых содержательных слов. Предлоги, местоимения и другие служебные слова не отвлекают от главного.</p><div class="word-cloud">${wordsMarkup || '<span class="word-chip"><strong>Мало текста</strong></span>'}</div>${phraseMarkup}`),
+      slideShell(7, 'lime', `<p class="slide-kicker">06 / YOUR VOCABULARY</p><h2 class="slide-title">Слова, по которым<br>узнаётся <em>твой год.</em></h2><p class="slide-subtitle">19 следующих по частоте содержательных слов от 4 букв. Слово года вынесено на отдельный экран.</p><div class="word-cloud">${wordsMarkup || '<span class="word-chip"><strong>Мало текста</strong></span>'}</div>${phraseMarkup}`),
       slideShell(8, 'dark', `<p class="slide-kicker">07 / THE WORD OF 2026</p><h2 class="slide-title">Если оставить<br>только <em>одно.</em></h2><div class="word-of-year">${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</div><p class="word-context">${escapeHtml(wordContext)}</p>`),
       slideShell(9, 'violet', `<p class="slide-kicker">08 / YOUR MEDIA</p><h2 class="slide-title">Не только<br><em>текст.</em></h2><p class="slide-subtitle">Медиа, которыми ты делился в личных диалогах. Они уже входят в общее количество сообщений.</p><div class="media-grid">${mediaMarkup}</div>`),
       slideShell(10, 'orange', `<p class="slide-kicker">09 / RECORD DAY</p><h2 class="slide-title">День, когда<br>Telegram не <em>замолкал.</em></h2><div class="record-date">${escapeHtml(busiest)}</div><div class="record-count"><strong>${formatNumber(busiestCount)}</strong><span>сообщений за день</span></div>`),
@@ -538,21 +546,83 @@
 
   async function saveCurrentSlide() {
     const button = $('saveSlideButton');
-    const slide = $('slidesTrack').children[state.currentSlide];
+    const slideIndex = state.currentSlide;
+    const slide = $('slidesTrack').children[slideIndex];
     if (!slide) return;
     if (!window.html2canvas) {
       alert('Не удалось загрузить модуль сохранения изображения. Проверь интернет и обнови страницу.');
       return;
     }
+
     button.disabled = true;
     const label = button.innerHTML;
-    button.innerHTML = '<span>…</span><span>Сохраняем</span>';
+    button.innerHTML = '<span>…</span><span>Готовим карточку</span>';
+
     try {
-      const canvas = await window.html2canvas(slide, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      await document.fonts.ready;
+      const rect = slide.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+
+      // html2canvas can mis-crop a child of the horizontally translated slides track.
+      // Its onclone hook isolates the selected slide and forces all entrance/chart
+      // animations to their completed visual state before rendering the PNG.
+      const canvas = await window.html2canvas(slide, {
+        scale: 2,
+        backgroundColor: null,
+        useCORS: true,
+        logging: false,
+        width,
+        height,
+        windowWidth: window.innerWidth,
+        windowHeight: window.innerHeight,
+        onclone: (clonedDocument, clonedSlide) => {
+          const clonedTrack = clonedSlide.parentElement;
+          if (clonedTrack) {
+            Array.from(clonedTrack.children).forEach((child) => {
+              if (child !== clonedSlide) child.remove();
+            });
+            clonedTrack.style.width = `${width}px`;
+            clonedTrack.style.height = `${height}px`;
+            clonedTrack.style.display = 'block';
+            clonedTrack.style.transform = 'none';
+            clonedTrack.style.transition = 'none';
+          }
+
+          clonedSlide.classList.add('is-active', 'capture-final');
+          clonedSlide.style.width = `${width}px`;
+          clonedSlide.style.minWidth = `${width}px`;
+          clonedSlide.style.maxWidth = `${width}px`;
+          clonedSlide.style.height = `${height}px`;
+          clonedSlide.style.minHeight = '0';
+          clonedSlide.style.maxHeight = `${height}px`;
+          clonedSlide.style.transform = 'none';
+          clonedSlide.style.animation = 'none';
+
+          const captureStyle = clonedDocument.createElement('style');
+          captureStyle.textContent = `
+            .capture-final, .capture-final * { animation: none !important; transition: none !important; }
+            .capture-final .slide-content > * { opacity: 1 !important; transform: none !important; }
+            .capture-final .word-chip { opacity: 1 !important; transform: none !important; }
+            .capture-final .month-bar-fill { transform: scaleY(1) !important; }
+            .capture-final .hour-bar { transform: scaleY(1) !important; }
+            .capture-final .weekday-fill { transform: scaleX(1) !important; }
+          `;
+          clonedDocument.head.appendChild(captureStyle);
+        }
+      });
+
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Не удалось сформировать PNG.')), 'image/png');
+      });
+      const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.download = `telegram-wrapped-2026-${String(state.currentSlide + 1).padStart(2,'0')}.png`;
-      link.href = canvas.toDataURL('image/png');
+      link.download = `telegram-wrapped-2026-${String(slideIndex + 1).padStart(2, '0')}.png`;
+      link.href = objectUrl;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
     } catch (error) {
       console.error(error);
       alert('Не получилось сохранить этот экран. Попробуй ещё раз.');
@@ -561,7 +631,6 @@
       button.innerHTML = label;
     }
   }
-
 
   function createAggregate() {
     return {
