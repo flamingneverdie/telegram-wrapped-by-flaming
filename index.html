@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101210">
+  <meta name="description" content="Telegram Wrapped by flaming — твой год в Telegram в цифрах.">
+  <title>Telegram Wrapped by flaming</title>
+  <link rel="stylesheet" href="css/main.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="wordmark" href="./" aria-label="Telegram Wrapped by flaming">
+        <span class="wordmark-mark" aria-hidden="true">f</span>
+        <span>telegram wrapped</span>
+      </a>
+      <span class="edition">2026 EDITION</span>
+    </header>
+
+    <section class="upload-view" id="uploadView">
+      <div class="intro-copy">
+        <p class="eyebrow">YOUR YEAR, IN MESSAGES</p>
+        <h1>Загрузи свой<br><span>Telegram-архив.</span></h1>
+        <p class="lead">Соберём твой 2026 год в цифрах, привычках и неожиданных фактах.</p>
+      </div>
+
+      <section class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Выбрать ZIP-архивы Telegram">
+        <div class="upload-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="dropzone-title">Перетащи ZIP-файлы сюда</div>
+        <p>или выбери их на устройстве</p>
+        <button class="button button-secondary" id="chooseFiles" type="button">Выбрать архивы</button>
+        <input id="fileInput" type="file" accept=".zip,application/zip" multiple hidden>
+        <span class="dropzone-note">Можно выбрать несколько архивов одновременно</span>
+      </section>
+
+      <section class="files-section" id="filesSection" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Выбранные архивы</h2>
+            <p id="fileCount">0 файлов</p>
+          </div>
+          <button class="text-button" id="clearFiles" type="button">Очистить</button>
+        </div>
+        <ul class="file-list" id="fileList" aria-live="polite"></ul>
+      </section>
+
+      <div class="period-note">
+        <span class="period-dot"></span>
+        <div><strong>Анализируем только 2026 год</strong><span>Остальная история из архива не попадёт в статистику.</span></div>
+      </div>
+
+      <div class="action-area">
+        <button class="button button-primary" id="analyzeButton" type="button" disabled>
+          <span>Начать анализ</span><span aria-hidden="true">↗</span>
+        </button>
+        <p class="privacy-note">Архивы обрабатываются в браузере и не отправляются на сервер.</p>
+      </div>
+      <p class="error-message" id="uploadError" role="alert" hidden></p>
+    </section>
+
+    <section class="processing-view" id="processingView" hidden aria-live="polite">
+      <div class="processing-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p class="eyebrow">FLAMING IS COUNTING</p>
+      <h1 id="processingTitle">Разбираем твой архив</h1>
+      <p class="processing-description" id="processingDescription">Проверяем файлы и ищем историю сообщений.</p>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-meta"><span id="progressLabel">Подготовка</span><strong id="progressPercent">0%</strong></div>
+      <button class="text-button cancel-button" id="cancelButton" type="button">Отменить анализ</button>
+      <p class="processing-error" id="processingError" role="alert" hidden></p>
+    </section>
+
+    <section class="results-view" id="resultsView" hidden>
+      <div class="results-heading">
+        <p class="eyebrow">YOUR 2026, SO FAR</p>
+        <h1>Первый срез<br><span>твоего года.</span></h1>
+        <p class="lead" id="resultSummary">Анализ завершён.</p>
+      </div>
+      <div class="stats-grid" id="statsGrid"></div>
+      <section class="result-section">
+        <div class="section-heading"><div><h2>По месяцам</h2><p>Все 12 месяцев 2026 года</p></div></div>
+        <div class="month-chart" id="monthChart"></div>
+      </section>
+      <section class="result-section two-column">
+        <div>
+          <div class="section-heading"><div><h2>Топ-3 собеседника</h2><p>По сообщениям в диалоге</p></div></div>
+          <ol class="top-list" id="topChats"></ol>
+        </div>
+        <div>
+          <div class="section-heading"><div><h2>Баланс</h2><p>Отправлено и получено</p></div></div>
+          <div class="balance-card" id="balanceCard"></div>
+        </div>
+      </section>
+      <section class="result-section two-column">
+        <div>
+          <div class="section-heading"><div><h2>Твои слова</h2><p>19 самых частых</p></div></div>
+          <ol class="word-list" id="wordList"></ol>
+        </div>
+        <div>
+          <div class="section-heading"><div><h2>Медиа</h2><p>Вложения из личных диалогов</p></div></div>
+          <div class="media-list" id="mediaList"></div>
+        </div>
+      </section>
+      <section class="result-section highlight-grid" id="highlights"></section>
+      <div class="results-footer">
+        <p>Это предварительная статистика первого этапа Telegram Wrapped by flaming.</p>
+        <button class="button button-secondary" id="backButton" type="button">Загрузить другие архивы</button>
+      </div>
+    </section>
+
+    <footer class="footer"><span>by flaming</span><span>Личная статистика · 2026</span></footer>
+  </main>
+</body>
+</html>
