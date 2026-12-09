@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const YEAR = 2026;
+  const MAIN_YEAR = 2026;
+  const AVAILABLE_YEARS = [2026, 2025, 2024, 2023, 2022];
   const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
   const MONTHS_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
@@ -12,7 +13,8 @@
     cancelled: false,
     analysisRunning: false,
     result: null,
-    currentSlide: 0
+    currentSlide: 0,
+    selectedYears: new Set([MAIN_YEAR])
   };
 
   const els = {
@@ -21,6 +23,7 @@
     dropzone: $('dropzone'), fileInput: $('fileInput'), chooseFiles: $('chooseFiles'),
     filesSection: $('filesSection'), fileList: $('fileList'), fileCount: $('fileCount'),
     clearFiles: $('clearFiles'), analyzeButton: $('analyzeButton'), uploadError: $('uploadError'),
+    yearOptions: $('yearOptions'), periodNoteTitle: $('periodNoteTitle'), periodNoteText: $('periodNoteText'),
     processingTitle: $('processingTitle'), processingDescription: $('processingDescription'),
     progressFill: $('progressFill'), progressLabel: $('progressLabel'), progressPercent: $('progressPercent'),
     cancelButton: $('cancelButton'), processingError: $('processingError')
@@ -86,6 +89,25 @@
     if (last > 1 && last < 5) return few;
     if (last === 1) return one;
     return many;
+  }
+
+  function getSelectedYears() {
+    // The UI allows exactly one year. Keep the Set shape for the existing parser/statistics pipeline.
+    return [Array.from(state.selectedYears)[0] || MAIN_YEAR];
+  }
+
+  function formatYearPeriod(years) {
+    return String(Array.from(years || [MAIN_YEAR])[0] || MAIN_YEAR);
+  }
+
+  function updateYearSelection() {
+    const year = getSelectedYears()[0];
+    els.periodNoteTitle.textContent = `${year} год`;
+    els.periodNoteText.textContent = `В статистику попадут только сообщения с 1 января по 31 декабря ${year} года. Все остальные годы будут исключены.`;
+    const edition = document.getElementById('editionLabel');
+    const footerYear = document.getElementById('footerYearLabel');
+    if (edition) edition.textContent = `${year} EDITION`;
+    if (footerYear) footerYear.textContent = String(year);
   }
 
   function addFiles(fileList) {
@@ -271,7 +293,7 @@
           if (message.type && message.type !== 'message') return;
           if (isForwarded(message)) return;
           const date = getMessageDate(message);
-          if (!date || date.getFullYear() !== YEAR) return;
+          if (!date || !aggregate.selectedYears.has(date.getFullYear())) return;
 
           const text = textFromTelegram(message.text);
           const dedupKey = makeDedupKey(chatKey, message, date, text);
@@ -339,6 +361,8 @@
   function buildStatistics(aggregate) {
     const messages = aggregate.messages;
     const stats = {
+      selectedYears: Array.from(aggregate.selectedYears).sort((a, b) => a - b),
+      periodLabel: formatYearPeriod(Array.from(aggregate.selectedYears)),
       total: messages.length, sent: 0, received: 0, chars: 0,
       activeDays: new Set(), monthly: Array(12).fill(0), hours: Array(24).fill(0), weekdays: Array(7).fill(0),
       days: new Map(), words: new Map(), phrases: new Map(), meaningfulWordCount: 0,
@@ -512,19 +536,19 @@
     const factMarkup = factCards || '<article class="fact-card"><span>ПОКА НЕДОСТАТОЧНО ДАННЫХ</span><strong>Год ещё впереди</strong><p>Новые сообщения добавят интересных наблюдений.</p></article>';
 
     const slides = [
-      slideShell(1, 'lime', `<p class="slide-kicker">YOUR YEAR, IN MESSAGES</p><h1 class="slide-title">ТВОЙ TELEGRAM<br>ГОД.</h1><span class="cover-year">2026</span><div class="cover-stamp">${formatNumber(stats.total)} СООБЩЕНИЙ · ${formatNumber(stats.chats.length)} ДИАЛОГОВ</div><div class="slide-brand">by flaming</div>`),
-      slideShell(2, 'violet', `<p class="slide-kicker">01 / THE BIG PICTURE</p><h2 class="slide-title">Год, который<br>остался <em>в сообщениях.</em></h2><div class="hero-number">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений за 2026 год</p><div class="metric-row">${metricsMarkup}</div>`),
-      slideShell(3, 'orange', `<p class="slide-kicker">02 / MONTH BY MONTH</p><h2 class="slide-title">Как проходил<br><em>твой год.</em></h2><p class="slide-subtitle">${stats.monthly[stats.bestMonth] > 0 ? `Самый активный месяц — ${MONTHS_FULL[stats.bestMonth]}.` : 'Пока нет сообщений в выбранном периоде.'} Здесь все 12 месяцев, даже пустые.</p><div class="month-bars">${monthBars}</div>`),
-      slideShell(4, 'cyan', `<p class="slide-kicker">03 / YOUR RHYTHM</p><h2 class="slide-title">У каждого года<br>есть <em>свой ритм.</em></h2><div class="rhythm-grid"><div><p class="rhythm-title">АКТИВНОСТЬ ПО ЧАСАМ</p><div class="hour-bars">${hourBars}</div><div class="hour-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div><p class="rhythm-title" style="margin-top:13px">ПИК: ${String(stats.bestHour).padStart(2,'0')}:00–${String((stats.bestHour+1)%24).padStart(2,'0')}:00</p></div><div><p class="rhythm-title">ПО ДНЯМ НЕДЕЛИ</p><div class="weekday-bars">${weekdayBars}</div><p class="rhythm-title" style="margin-top:13px">ЧАЩЕ ВСЕГО: ${WEEKDAYS[stats.bestWeekday]}</p></div></div>`),
+      slideShell(1, 'lime', `<p class="slide-kicker">YOUR YEAR, IN MESSAGES</p><h1 class="slide-title">ТВОЙ TELEGRAM<br>ГОД.</h1><span class="cover-year">${escapeHtml(stats.periodLabel)}</span><span class="cover-period">ИТОГИ · ${escapeHtml(stats.periodLabel)}</span><div class="cover-stamp">${formatNumber(stats.total)} СООБЩЕНИЙ · ${formatNumber(stats.chats.length)} ДИАЛОГОВ</div><div class="slide-brand">by flaming</div>`),
+      slideShell(2, 'violet', `<p class="slide-kicker">01 / THE BIG PICTURE</p><h2 class="slide-title">Цифры, которые<br>собрали <em>твою историю.</em></h2><div class="hero-number">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений за период ${escapeHtml(stats.periodLabel)}</p><div class="metric-row">${metricsMarkup}</div>`),
+      slideShell(3, 'orange', `<p class="slide-kicker">02 / MONTH BY MONTH</p><h2 class="slide-title">Как распределилась<br><em>активность.</em></h2><p class="slide-subtitle">${stats.monthly[stats.bestMonth] > 0 ? `Самый активный месяц — ${MONTHS_FULL[stats.bestMonth]}.` : 'Пока нет сообщений в выбранном периоде.'} Сумма по месяцам за ${escapeHtml(stats.periodLabel)}.</p><div class="month-bars">${monthBars}</div>`),
+      slideShell(4, 'cyan', `<p class="slide-kicker">03 / YOUR RHYTHM</p><h2 class="slide-title">У переписок<br>есть <em>свой ритм.</em></h2><div class="rhythm-grid"><div><p class="rhythm-title">АКТИВНОСТЬ ПО ЧАСАМ</p><div class="hour-bars">${hourBars}</div><div class="hour-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div><p class="rhythm-title" style="margin-top:13px">ПИК: ${String(stats.bestHour).padStart(2,'0')}:00–${String((stats.bestHour+1)%24).padStart(2,'0')}:00</p></div><div><p class="rhythm-title">ПО ДНЯМ НЕДЕЛИ</p><div class="weekday-bars">${weekdayBars}</div><p class="rhythm-title" style="margin-top:13px">ЧАЩЕ ВСЕГО: ${WEEKDAYS[stats.bestWeekday]}</p></div></div>`),
       slideShell(5, 'pink', `<p class="slide-kicker">04 / YOUR PEOPLE</p><h2 class="slide-title">Три диалога,<br>которые были <em>рядом.</em></h2><p class="slide-subtitle">Рейтинг по общему количеству сообщений в личных переписках.</p><div class="podium">${podium}</div>`),
       slideShell(6, 'blue', `<p class="slide-kicker">05 / MESSAGE BALANCE</p><h2 class="slide-title">Ты писал.<br>Тебе <em>отвечали.</em></h2><div class="balance-duo"><div class="balance-side"><strong>${formatNumber(stats.sent)}</strong><span>ТЫ ОТПРАВИЛ</span></div><div class="balance-side received"><strong>${formatNumber(stats.received)}</strong><span>ТЕБЕ ОТПРАВИЛИ</span></div></div><div class="balance-comparison" style="--sent:${sentPercent}%"><span></span><span></span></div>`),
-      slideShell(7, 'lime', `<p class="slide-kicker">06 / YOUR VOCABULARY</p><h2 class="slide-title">Слова, по которым<br>узнаётся <em>твой год.</em></h2><p class="slide-subtitle">19 следующих по частоте содержательных слов от 4 букв. Слово года вынесено на отдельный экран.</p><div class="word-cloud">${wordsMarkup || '<span class="word-chip"><strong>Мало текста</strong></span>'}</div>${phraseMarkup}`),
-      slideShell(8, 'dark', `<p class="slide-kicker">07 / THE WORD OF 2026</p><h2 class="slide-title">Если оставить<br>только <em>одно.</em></h2><div class="word-of-year">${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</div><p class="word-context">${escapeHtml(wordContext)}</p>`),
+      slideShell(7, 'lime', `<p class="slide-kicker">06 / YOUR VOCABULARY</p><h2 class="slide-title">Слова, по которым<br>узнаётся <em>твой период.</em></h2><p class="slide-subtitle">19 следующих по частоте содержательных слов от 4 букв. Слово года вынесено на отдельный экран.</p><div class="word-cloud">${wordsMarkup || '<span class="word-chip"><strong>Мало текста</strong></span>'}</div>${phraseMarkup}`),
+      slideShell(8, 'dark', `<p class="slide-kicker">07 / THE WORD OF ${escapeHtml(stats.periodLabel)}</p><h2 class="slide-title">Если оставить<br>только <em>одно.</em></h2><div class="word-of-year">${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</div><p class="word-context">${escapeHtml(wordContext)}</p>`),
       slideShell(9, 'violet', `<p class="slide-kicker">08 / YOUR MEDIA</p><h2 class="slide-title">Не только<br><em>текст.</em></h2><p class="slide-subtitle">Медиа, которыми ты делился в личных диалогах. Они уже входят в общее количество сообщений.</p><div class="media-grid">${mediaMarkup}</div>`),
       slideShell(10, 'orange', `<p class="slide-kicker">09 / RECORD DAY</p><h2 class="slide-title">День, когда<br>Telegram не <em>замолкал.</em></h2><div class="record-date">${escapeHtml(busiest)}</div><div class="record-count"><strong>${formatNumber(busiestCount)}</strong><span>сообщений за день</span></div>`),
       slideShell(11, 'cyan', `<p class="slide-kicker">10 / THE LONGEST MESSAGE</p><h2 class="slide-title">Ты однажды<br>написал <em>очень много.</em></h2><div class="long-message-number">${formatNumber(stats.longest ? stats.longest.length : 0)}</div><p class="hero-caption">символов в самом длинном сообщении</p><div class="long-message-meta"><span>${escapeHtml(longestDate)}</span><span>${escapeHtml(longestChat)}</span><span>Текст не раскрывается</span></div>`),
       slideShell(12, 'pink', `<p class="slide-kicker">11 / UNEXPECTED DETAILS</p><h2 class="slide-title">Мелочи, которые<br>оказались <em>интересными.</em></h2><div class="fact-grid">${factMarkup}</div>`),
-      slideShell(13, 'dark', `<p class="slide-kicker">YOUR TELEGRAM YEAR</p><h2 class="slide-title">Это был<br>твой <em>2026.</em></h2><div class="final-summary"><div><div class="final-stat">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений осталось в этом году</p></div><div class="final-side"><div class="final-line"><span>СЛОВО ГОДА</span><strong>${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</strong></div><div class="final-line"><span>ГЛАВНЫЙ ДИАЛОГ</span><strong>${escapeHtml(stats.topChats[0]?.name || '—')}</strong></div><div class="final-line"><span>АКТИВНЫХ ДНЕЙ</span><strong>${formatNumber(stats.activeDays)}</strong></div></div></div><div class="slide-brand">by flaming</div>`)
+      slideShell(13, 'dark', `<p class="slide-kicker">YOUR TELEGRAM YEAR</p><h2 class="slide-title">Твой Telegram<br><em>${escapeHtml(stats.periodLabel)}.</em></h2><div class="final-summary"><div><div class="final-stat">${formatNumber(stats.total)}</div><p class="hero-caption">сообщений за ${escapeHtml(stats.periodLabel)}</p></div><div class="final-side"><div class="final-line"><span>СЛОВО ГОДА</span><strong>${escapeHtml(wordOfYear ? wordOfYear[0] : '—')}</strong></div><div class="final-line"><span>ГЛАВНЫЙ ДИАЛОГ</span><strong>${escapeHtml(stats.topChats[0]?.name || '—')}</strong></div><div class="final-line"><span>АКТИВНЫХ ДНЕЙ</span><strong>${formatNumber(stats.activeDays)}</strong></div></div></div><div class="slide-brand">by flaming</div>`)
     ];
     $('slidesTrack').innerHTML = slides.join('');
     $('slideDots').innerHTML = slides.map((_, index) => `<button class="slide-dot ${index === 0 ? 'active' : ''}" type="button" data-slide="${index}" aria-label="Перейти к слайду ${index + 1}"></button>`).join('');
@@ -617,7 +641,7 @@
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.download = `telegram-wrapped-2026-${String(slideIndex + 1).padStart(2, '0')}.png`;
+      link.download = `telegram-wrapped-${state.result?.periodLabel || MAIN_YEAR}-${String(slideIndex + 1).padStart(2, '0')}.png`;
       link.href = objectUrl;
       document.body.appendChild(link);
       link.click();
@@ -632,8 +656,9 @@
     }
   }
 
-  function createAggregate() {
+  function createAggregate(selectedYears) {
     return {
+      selectedYears: new Set(selectedYears),
       ownerIds: new Set(), ownerNames: new Set(),
       chats: new Map(), seen: new Set(), messages: [], duplicates: 0,
       parsedFiles: [], failedFiles: []
@@ -655,7 +680,8 @@
     els.cancelButton.hidden = false;
     updateProgress(2, 'Подготовка', 'Разбираем твой архив', 'Проверяем ZIP-файлы и ищем историю сообщений.');
 
-    const aggregate = createAggregate();
+    const selectedYears = getSelectedYears();
+    const aggregate = createAggregate(selectedYears);
     const files = state.files.slice();
     try {
       for (let index = 0; index < files.length; index += 1) {
@@ -673,7 +699,7 @@
           if (state.cancelled) throw error;
           aggregate.failedFiles.push({ name: file.name, error: error.message });
         }
-        updateProgress(6 + ((index + 1) / files.length) * 64, 'Фильтруем историю', 'Оставляем только 2026 год', `Обработан архив: ${file.name}`);
+        updateProgress(6 + ((index + 1) / files.length) * 64, 'Фильтруем историю', `Оставляем ${formatYearPeriod(getSelectedYears())}`, `Обработан архив: ${file.name}`);
       }
 
       if (!aggregate.parsedFiles.length) {
@@ -681,17 +707,17 @@
         throw new Error(firstError);
       }
       if (!aggregate.messages.length) {
-        throw new Error('В загруженных архивах не найдено сообщений за 2026 год в личных диалогах. Проверь, что экспорт содержит личные чаты и выбран правильный год.');
+        throw new Error(`В загруженных архивах не найдено сообщений за ${formatYearPeriod(getSelectedYears())} в личных диалогах. Проверь, что экспорт содержит личные чаты и выбранные годы.`);
       }
 
-      updateProgress(78, 'Подсчёт статистики', 'Считаем твой год', 'Сообщения, слова, медиа, собеседники и рекорды.');
+      updateProgress(78, 'Подсчёт статистики', 'Считаем выбранные годы', 'Сообщения, слова, медиа, собеседники и рекорды.');
       await new Promise((resolve) => setTimeout(resolve, 80));
       const stats = buildStatistics(aggregate);
       updateProgress(96, 'Готово', 'Собираем результаты', 'Почти всё. Подготавливаем первую статистику.');
       await new Promise((resolve) => setTimeout(resolve, 180));
       state.result = stats;
       renderResults(stats);
-      updateProgress(100, 'Завершено', 'Анализ завершён', 'Твой первый срез 2026 года готов.');
+      updateProgress(100, 'Завершено', 'Анализ завершён', `Статистика за ${formatYearPeriod(getSelectedYears())} готова.`);
       state.analysisRunning = false;
       showView('results');
       if (aggregate.failedFiles.length) {
@@ -707,6 +733,16 @@
       }
     }
   }
+
+  els.yearOptions.addEventListener('change', (event) => {
+    const radio = event.target.closest('input[type="radio"][data-year]');
+    if (!radio) return;
+    const year = Number(radio.dataset.year);
+    if (!AVAILABLE_YEARS.includes(year)) return;
+    state.selectedYears = new Set([year]);
+    updateYearSelection();
+  });
+
 
   els.chooseFiles.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -784,4 +820,5 @@
   els.dropzone.addEventListener('drop', (event) => addFiles(event.dataTransfer?.files));
 
   renderFiles();
+  updateYearSelection();
 })();

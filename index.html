@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101210">
-  <meta name="description" content="Telegram Wrapped by flaming — твой 2026 год в сообщениях.">
+  <meta name="description" content="Telegram Wrapped by flaming — твой Telegram-архив в сообщениях.">
   <title>Telegram Wrapped by flaming</title>
   <link rel="stylesheet" href="css/main.css">
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -18,14 +18,14 @@
         <span class="wordmark-mark" aria-hidden="true">f</span>
         <span>telegram wrapped</span>
       </a>
-      <span class="edition">2026 EDITION</span>
+      <span class="edition" id="editionLabel">2026 EDITION</span>
     </header>
 
     <section class="upload-view" id="uploadView">
       <div class="intro-copy">
         <p class="eyebrow">YOUR YEAR, IN MESSAGES</p>
         <h1>Загрузи свой<br><span>Telegram-архив.</span></h1>
-        <p class="lead">Соберём твой 2026 год в цифрах, привычках и неожиданных фактах.</p>
+        <p class="lead">Выбери год — посмотрим, каким был твой Telegram за этот период.</p>
       </div>
       <section class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Выбрать ZIP-архивы Telegram">
         <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -39,7 +39,21 @@
         <div class="section-heading"><div><h2>Выбранные архивы</h2><p id="fileCount">0 файлов</p></div><button class="text-button" id="clearFiles" type="button">Очистить</button></div>
         <ul class="file-list" id="fileList" aria-live="polite"></ul>
       </section>
-      <div class="period-note"><span class="period-dot"></span><div><strong>Анализируем только 2026 год</strong><span>Остальная история из архива не попадёт в статистику.</span></div></div>
+      <section class="year-picker" aria-labelledby="yearPickerTitle">
+        <div class="year-picker-heading">
+          <div><h2 id="yearPickerTitle">Год для анализа</h2><p>По умолчанию выбран 2026 год</p></div>
+          <span class="year-main-tag">ОДИН ГОД</span>
+        </div>
+        <div class="year-options" id="yearOptions" role="radiogroup" aria-label="Выбрать год для статистики">
+          <label class="year-option"><input type="radio" name="analysisYear" value="2026" data-year="2026" checked><span class="year-check" aria-hidden="true"></span><strong>2026</strong></label>
+          <label class="year-option"><input type="radio" name="analysisYear" value="2025" data-year="2025"><span class="year-check" aria-hidden="true"></span><strong>2025</strong></label>
+          <label class="year-option"><input type="radio" name="analysisYear" value="2024" data-year="2024"><span class="year-check" aria-hidden="true"></span><strong>2024</strong></label>
+          <label class="year-option"><input type="radio" name="analysisYear" value="2023" data-year="2023"><span class="year-check" aria-hidden="true"></span><strong>2023</strong></label>
+          <label class="year-option"><input type="radio" name="analysisYear" value="2022" data-year="2022"><span class="year-check" aria-hidden="true"></span><strong>2022</strong></label>
+        </div>
+        <p class="year-picker-note">Выбери один год. Статистика будет рассчитана только по сообщениям выбранного года, без объединения с остальными.</p>
+      </section>
+      <div class="period-note"><span class="period-dot"></span><div><strong id="periodNoteTitle">2026 год</strong><span id="periodNoteText">В статистику попадут только сообщения за 2026 год. Остальные годы будут исключены.</span></div></div>
       <div class="action-area"><button class="button button-primary" id="analyzeButton" type="button" disabled><span>Начать анализ</span><span aria-hidden="true">↗</span></button><p class="privacy-note">Архивы обрабатываются в браузере и не отправляются на сервер.</p></div>
       <p class="error-message" id="uploadError" role="alert" hidden></p>
     </section>
@@ -55,7 +69,7 @@
       <p class="processing-error" id="processingError" role="alert" hidden></p>
     </section>
 
-    <section class="deck-view" id="resultsView" hidden aria-label="Telegram Wrapped 2026">
+    <section class="deck-view" id="resultsView" hidden aria-label="Telegram Wrapped">
       <div class="deck-header">
         <div class="deck-brand"><span class="brand-mark">f</span><span>telegram wrapped</span></div>
         <div class="deck-progress-meta"><span id="slideCounter">01 / 13</span><div class="deck-progress"><span id="deckProgress"></span></div></div>
@@ -75,7 +89,7 @@
       </div>
     </section>
 
-    <footer class="footer" id="mainFooter"><span>by flaming</span><span>Личная статистика · 2026</span></footer>
+    <footer class="footer" id="mainFooter"><span>by flaming</span><span>Личная статистика · <span id="footerYearLabel">2026</span></span></footer>
   </main>
 </body>
 </html>
